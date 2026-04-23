@@ -1,0 +1,17 @@
+{
+  "name": "pm-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter client dev\" \"cd server && uv run uvicorn app.main:app --reload --port 3001\"",
+    "dev:client": "pnpm --filter client dev",
+    "dev:server": "cd server && uv run uvicorn app.main:app --reload --port 3001"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.8.3"
+  }
+}

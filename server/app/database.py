@@ -1,0 +1,115 @@
+"""Database connection and initialization."""
+
+import sqlite3
+import os
+from pathlib import Path
+
+DB_DIR = Path(__file__).resolve().parent.parent / "data"
+DB_PATH = DB_DIR / "pm.db"
+
+_migrations = []
+
+
+def register_migration(version: int, name: str):
+    """Decorator to register a migration function."""
+    def decorator(func):
+        _migrations.append((version, name, func))
+        return func
+    return decorator
+
+
+def get_connection() -> sqlite3.Connection:
+    DB_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def run_migrations(conn: sqlite3.Connection):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS _migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    applied = {row[0] for row in conn.execute("SELECT version FROM _migrations").fetchall()}
+
+    for version, name, func in sorted(_migrations, key=lambda m: m[0]):
+        if version not in applied:
+            print(f"Running migration {version}: {name}")
+            with conn:
+                func(conn)
+                conn.execute("INSERT INTO _migrations (version, name) VALUES (?, ?)", (version, name))
+
+    print("Migrations complete.")
+
+
+# ===== Migration 001 =====
+
+@register_migration(1, "init_tables")
+def _m001(conn: sqlite3.Connection):
+    conn.executescript("""
+        CREATE TABLE persons (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT '',
+            capacity_per_week REAL NOT NULL DEFAULT 5,
+            status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','busy','away')),
+            ext_data TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE sources (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            type TEXT NOT NULL CHECK(type IN ('excel','csv','manual')),
+            config TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            source_id TEXT,
+            source_original_id TEXT,
+            category TEXT NOT NULL DEFAULT 'other' CHECK(category IN ('requirement','bug','alert','cleanup','other')),
+            workload_estimate REAL,
+            delivery_date TEXT,
+            actual_delivery_date TEXT,
+            progress INTEGER NOT NULL DEFAULT 0 CHECK(progress >= 0 AND progress <= 100),
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','in_progress','completed','blocked','cancelled')),
+            priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('critical','high','medium','low')),
+            difficulty TEXT NOT NULL DEFAULT 'unknown' CHECK(difficulty IN ('easy','medium','hard','unknown')),
+            difficulty_note TEXT,
+            assignee_id TEXT,
+            investment_ratio REAL,
+            tags TEXT NOT NULL DEFAULT '[]',
+            ext_data TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE SET NULL,
+            FOREIGN KEY (assignee_id) REFERENCES persons(id) ON DELETE SET NULL
+        );
+
+        CREATE INDEX idx_tasks_source ON tasks(source_id);
+        CREATE INDEX idx_tasks_assignee ON tasks(assignee_id);
+        CREATE INDEX idx_tasks_status ON tasks(status);
+        CREATE INDEX idx_tasks_category ON tasks(category);
+        CREATE INDEX idx_tasks_delivery_date ON tasks(delivery_date);
+
+        CREATE TABLE import_logs (
+            id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL,
+            timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+            records_imported INTEGER NOT NULL DEFAULT 0,
+            records_failed INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'success' CHECK(status IN ('success','partial','failed')),
+            error_detail TEXT,
+            FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
+        );
+    """)

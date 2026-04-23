@@ -1,0 +1,75 @@
+export type TaskCategory = 'requirement' | 'bug' | 'alert' | 'cleanup' | 'other'
+export type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'blocked' | 'cancelled'
+export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
+export type TaskDifficulty = 'easy' | 'medium' | 'hard' | 'unknown'
+export type PersonStatus = 'available' | 'busy' | 'away'
+export type SourceType = 'excel' | 'csv' | 'manual'
+
+export interface Task {
+  id: string
+  title: string
+  description: string
+  source_id: string | null
+  source_original_id: string | null
+  category: TaskCategory
+  workload_estimate: number | null
+  delivery_date: string | null
+  actual_delivery_date: string | null
+  progress: number
+  status: TaskStatus
+  priority: TaskPriority
+  difficulty: TaskDifficulty
+  difficulty_note: string | null
+  assignee_id: string | null
+  investment_ratio: number | null
+  tags: string[]
+  ext_data: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface Person {
+  id: string
+  name: string
+  role: string
+  capacity_per_week: number
+  status: PersonStatus
+  ext_data: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+export interface Source {
+  id: string
+  name: string
+  type: SourceType
+  config: { fieldMapping?: Record<string, string>; [key: string]: unknown }
+  created_at: string
+}
+
+export interface PersonWorkload {
+  person: Person
+  total_investment_ratio: number
+  total_workload: number
+  task_count: number
+  tasks: Task[]
+}
+
+export interface DashboardSummary {
+  total_tasks: number
+  in_progress: number
+  completed: number
+  overdue: number
+  blocked: number
+  by_category: Record<string, number>
+  by_status: Record<string, number>
+}
+
+export interface RiskItem {
+  rule_id: string
+  rule_name: string
+  severity: 'critical' | 'warning' | 'info'
+  message: string
+  task?: Task
+  person?: Person
+}
