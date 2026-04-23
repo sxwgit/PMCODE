@@ -65,6 +65,8 @@ class TaskBase(BaseModel):
     priority: TaskPriority = TaskPriority.medium
     difficulty: TaskDifficulty = TaskDifficulty.unknown
     difficulty_note: Optional[str] = None
+    next_step: Optional[str] = None
+    needs_pm_help: str = "no"  # no / coordinate / decision / resource
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
     tags: list[str] = []
@@ -89,6 +91,8 @@ class TaskUpdate(BaseModel):
     priority: Optional[TaskPriority] = None
     difficulty: Optional[TaskDifficulty] = None
     difficulty_note: Optional[str] = None
+    next_step: Optional[str] = None
+    needs_pm_help: Optional[str] = None
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
     tags: Optional[list[str]] = None

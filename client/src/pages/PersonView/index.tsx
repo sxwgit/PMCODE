@@ -20,6 +20,10 @@ function getLoadColor(ratio: number): string {
 function PersonCard({ person, workload, onClick }: { person: Person; workload: PersonWorkload | null; onClick: () => void }) {
   const ratio = workload?.total_investment_ratio ?? 0
   const taskCount = workload?.task_count ?? 0
+  const blocked = workload?.blocked_count ?? 0
+  const highPri = workload?.high_priority_count ?? 0
+  const stale = workload?.stale_count ?? 0
+  const needsPm = workload?.needs_pm_count ?? 0
   const loadColor = getLoadColor(ratio)
 
   let riskTag = null
@@ -39,7 +43,14 @@ function PersonCard({ person, workload, onClick }: { person: Person; workload: P
       <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>
         {person.role || '未设置角色'} | 容量: {person.capacity_per_week}人天/周
       </div>
-      <div style={{ marginTop: 12 }}>
+      {/* Key counts */}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 }}>
+        {blocked > 0 && <Tag color="red">阻塞 {blocked}</Tag>}
+        {highPri > 0 && <Tag color="orange">高优 {highPri}</Tag>}
+        {stale > 0 && <Tag color="gold">停滞 {stale}</Tag>}
+        {needsPm > 0 && <Tag color="purple">需PM {needsPm}</Tag>}
+      </div>
+      <div style={{ marginTop: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#666' }}>
           <span>负载: {ratio.toFixed(0)}%</span>
           <span>{taskCount}个事项</span>

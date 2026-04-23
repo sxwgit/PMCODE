@@ -24,6 +24,12 @@ const priorityLabels: Record<TaskPriority, { label: string; color: string }> = {
 const difficultyLabels: Record<TaskDifficulty, string> = {
   easy: '简单', medium: '中等', hard: '困难', unknown: '未知',
 }
+const pmHelpLabels: Record<string, { label: string; color: string }> = {
+  no: { label: '不需要', color: 'default' },
+  coordinate: { label: '需要协调', color: 'orange' },
+  decision: { label: '需要决策', color: 'red' },
+  resource: { label: '需要资源', color: 'purple' },
+}
 
 export default function TaskList() {
   const [tasks, setTasks] = useState<Task[]>([])
@@ -137,6 +143,17 @@ export default function TaskList() {
     {
       title: '困难度', dataIndex: 'difficulty', key: 'difficulty', width: 80,
       render: (v: TaskDifficulty) => difficultyLabels[v],
+    },
+    {
+      title: '下一步', dataIndex: 'next_step', key: 'next_step', width: 150, ellipsis: true,
+      render: (v: string | null) => v || <span style={{ color: '#ff4d4f' }}>未填写</span>,
+    },
+    {
+      title: 'PM介入', dataIndex: 'needs_pm_help', key: 'pm', width: 100,
+      render: (v: string) => {
+        const cfg = pmHelpLabels[v] || pmHelpLabels.no
+        return v && v !== 'no' ? <Tag color={cfg.color}>{cfg.label}</Tag> : '-'
+      },
     },
     {
       title: '操作', key: 'action', width: 120, fixed: 'right' as const,
@@ -302,6 +319,19 @@ export default function TaskList() {
           <Form.Item name="difficulty_note" label="困难说明">
             <Input.TextArea rows={2} placeholder="量化描述困难点和所需资源" />
           </Form.Item>
+          <Space style={{ width: '100%' }} size={16}>
+            <Form.Item name="next_step" label="下一步动作" style={{ flex: 1 }}>
+              <Input placeholder="必填：具体下一步要做什么" />
+            </Form.Item>
+            <Form.Item name="needs_pm_help" label="需要PM介入" style={{ width: 180 }} initialValue="no">
+              <Select options={[
+                { value: 'no', label: '不需要' },
+                { value: 'coordinate', label: '需要协调' },
+                { value: 'decision', label: '需要决策' },
+                { value: 'resource', label: '需要资源' },
+              ]} />
+            </Form.Item>
+          </Space>
           <Form.Item name="source_id" label="数据来源">
             <Select allowClear options={sources.map(s => ({ value: s.id, label: s.name }))} />
           </Form.Item>

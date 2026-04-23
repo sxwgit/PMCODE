@@ -86,6 +86,8 @@ def _m001(conn: sqlite3.Connection):
             priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('critical','high','medium','low')),
             difficulty TEXT NOT NULL DEFAULT 'unknown' CHECK(difficulty IN ('easy','medium','hard','unknown')),
             difficulty_note TEXT,
+            next_step TEXT,
+            needs_pm_help TEXT NOT NULL DEFAULT 'no' CHECK(needs_pm_help IN ('no','coordinate','decision','resource')),
             assignee_id TEXT,
             investment_ratio REAL,
             tags TEXT NOT NULL DEFAULT '[]',
@@ -112,4 +114,13 @@ def _m001(conn: sqlite3.Connection):
             error_detail TEXT,
             FOREIGN KEY (source_id) REFERENCES sources(id) ON DELETE CASCADE
         );
+    """)
+
+
+@register_migration(2, "add_next_step_and_needs_pm_help")
+def _m002(conn: sqlite3.Connection):
+    conn.executescript("""
+        ALTER TABLE tasks ADD COLUMN next_step TEXT;
+        ALTER TABLE tasks ADD COLUMN needs_pm_help TEXT NOT NULL DEFAULT 'no'
+            CHECK(needs_pm_help IN ('no','coordinate','decision','resource'));
     """)

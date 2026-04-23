@@ -77,14 +77,16 @@ def create_task(input_data: TaskCreate) -> dict:
     conn.execute("""
         INSERT INTO tasks (id, title, description, source_id, source_original_id, category,
             workload_estimate, delivery_date, actual_delivery_date, progress, status, priority,
-            difficulty, difficulty_note, assignee_id, investment_ratio, tags, ext_data, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            difficulty, difficulty_note, next_step, needs_pm_help, assignee_id, investment_ratio,
+            tags, ext_data, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         task_id, input_data.title, input_data.description,
         input_data.source_id, input_data.source_original_id, input_data.category,
         input_data.workload_estimate, input_data.delivery_date, input_data.actual_delivery_date,
         input_data.progress, input_data.status, input_data.priority,
-        input_data.difficulty, input_data.difficulty_note, input_data.assignee_id,
+        input_data.difficulty, input_data.difficulty_note, input_data.next_step,
+        input_data.needs_pm_help, input_data.assignee_id,
         input_data.investment_ratio, json.dumps(input_data.tags),
         json.dumps(input_data.ext_data), now, now,
     ))
@@ -104,7 +106,8 @@ def update_task(task_id: str, input_data: TaskUpdate) -> Optional[dict]:
     simple_fields = [
         "title", "description", "source_id", "source_original_id", "category",
         "workload_estimate", "delivery_date", "actual_delivery_date", "progress",
-        "status", "priority", "difficulty", "difficulty_note", "assignee_id", "investment_ratio",
+        "status", "priority", "difficulty", "difficulty_note", "next_step",
+        "needs_pm_help", "assignee_id", "investment_ratio",
     ]
     for f in simple_fields:
         val = getattr(input_data, f)

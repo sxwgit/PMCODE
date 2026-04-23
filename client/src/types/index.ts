@@ -20,6 +20,8 @@ export interface Task {
   priority: TaskPriority
   difficulty: TaskDifficulty
   difficulty_note: string | null
+  next_step: string | null
+  needs_pm_help: string // 'no' | 'coordinate' | 'decision' | 'resource'
   assignee_id: string | null
   investment_ratio: number | null
   tags: string[]
@@ -52,6 +54,10 @@ export interface PersonWorkload {
   total_investment_ratio: number
   total_workload: number
   task_count: number
+  blocked_count: number
+  high_priority_count: number
+  stale_count: number
+  needs_pm_count: number
   tasks: Task[]
 }
 

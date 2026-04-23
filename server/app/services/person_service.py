@@ -96,13 +96,37 @@ def get_person_tasks(person_id: str) -> list[dict]:
 
 
 def get_person_workload(person_id: str) -> dict:
+    from datetime import datetime
+
     person = get_person(person_id)
     tasks = get_person_tasks(person_id)
     active = [t for t in tasks if t["status"] not in ("completed", "cancelled")]
+
+    # Count by status
+    blocked_count = sum(1 for t in active if t["status"] == "blocked")
+    high_priority_count = sum(1 for t in active if t.get("priority") in ("critical", "high"))
+
+    # Stale: in_progress + updated_at >= 3 days ago
+    stale_count = 0
+    for t in active:
+        if t["status"] == "in_progress" and t.get("updated_at"):
+            try:
+                days = (datetime.utcnow() - datetime.fromisoformat(t["updated_at"])).days
+                if days >= 3:
+                    stale_count += 1
+            except (ValueError, TypeError):
+                pass
+
+    needs_pm_count = sum(1 for t in active if t.get("needs_pm_help") and t["needs_pm_help"] != "no")
+
     return {
         "person": person,
         "total_investment_ratio": sum(t.get("investment_ratio") or 0 for t in active),
         "total_workload": sum(t.get("workload_estimate") or 0 for t in active),
         "task_count": len(tasks),
+        "blocked_count": blocked_count,
+        "high_priority_count": high_priority_count,
+        "stale_count": stale_count,
+        "needs_pm_count": needs_pm_count,
         "tasks": tasks,
     }

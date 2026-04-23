@@ -24,6 +24,8 @@ MAPPABLE_FIELDS = [
     {"value": "investment_ratio", "label": "投入比(%)"},
     {"value": "assignee_name", "label": "责任人姓名"},
     {"value": "source_original_id", "label": "来源原始ID"},
+    {"value": "next_step", "label": "下一步动作"},
+    {"value": "needs_pm_help", "label": "需要PM介入"},
 ]
 
 
