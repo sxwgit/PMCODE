@@ -14,3 +14,13 @@ def get_summary():
 @router.get("/risks")
 def get_risks():
     return dashboard_service.get_risks()
+
+
+@router.get("/project-summary")
+def get_project_summary():
+    return dashboard_service.get_project_summary()
+
+
+@router.get("/action-items")
+def get_action_items():
+    return dashboard_service.get_action_items()

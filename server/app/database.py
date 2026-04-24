@@ -167,3 +167,58 @@ def _m004(conn: sqlite3.Connection):
 
     if "contributors" not in task_columns:
         conn.execute("ALTER TABLE tasks ADD COLUMN contributors TEXT NOT NULL DEFAULT '[]'")
+
+
+@register_migration(5, "add_project_and_workload_actual")
+def _m005(conn: sqlite3.Connection):
+    task_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+
+    if "project" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN project TEXT")
+
+    if "workload_actual" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN workload_actual REAL")
+
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project)")
+
+
+@register_migration(6, "add_blocked_by")
+def _m006(conn: sqlite3.Connection):
+    task_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+
+    if "blocked_by" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN blocked_by TEXT")
+
+
+@register_migration(7, "add_risk_status_and_audit_logs")
+def _m007(conn: sqlite3.Connection):
+    task_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+
+    if "risk_status" not in task_columns:
+        conn.execute("""
+            ALTER TABLE tasks ADD COLUMN risk_status TEXT NOT NULL DEFAULT 'open'
+            CHECK(risk_status IN ('open','acknowledged','resolved'))
+        """)
+
+    if "risk_ack_note" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN risk_ack_note TEXT")
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id TEXT PRIMARY KEY,
+            entity_type TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            action TEXT NOT NULL,
+            changes TEXT NOT NULL DEFAULT '{}',
+            operator TEXT NOT NULL DEFAULT 'system',
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at)")

@@ -953,10 +953,15 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
             difficulty TEXT NOT NULL DEFAULT 'unknown',
             difficulty_note TEXT,
             target_version TEXT,
+            project TEXT,
+            workload_actual REAL,
+            blocked_by TEXT,
             next_step TEXT,
             needs_pm_help TEXT NOT NULL DEFAULT 'no',
             help_target TEXT,
             help_request TEXT,
+            risk_status TEXT NOT NULL DEFAULT 'open',
+            risk_ack_note TEXT,
             assignee_id TEXT,
             investment_ratio REAL,
             contributors TEXT NOT NULL DEFAULT '[]',
@@ -1036,6 +1041,72 @@ def insert_sources(conn: sqlite3.Connection) -> dict[str, str]:
             ),
         )
     return source_ids
+
+
+def infer_project(task: dict) -> str | None:
+    """Assign realistic project names based on task content."""
+    title = task.get("title", "")
+    category = task.get("category", "")
+    tags = task.get("tags", [])
+
+    if "统一待办" in title or "batch" in title.lower() or "import" in title.lower():
+        return "统一待办中心"
+    if "权限" in title:
+        return "客户A权限升级"
+    if "webhook" in title.lower() or "客服" in title or "工单" in title:
+        return "客服系统集成"
+    if "告警" in title or "CPU" in title or "批处理" in title or "组织架构同步" in title:
+        return "稳定性治理"
+    if "埋点" in title or "趋势" in title or "看板" in title or "透视" in title or "汇总" in title:
+        return "数据分析平台"
+    if "脱敏" in title or "合规" in title:
+        return "数据合规"
+    if "性能" in title or "搜索" in title:
+        return "性能优化"
+    if "风险" in title:
+        return "风险引擎"
+    if "测试" in title or "回归" in title or "用例" in title:
+        return "测试自动化"
+    if "样式" in title or "筛选栏" in title or "字段顺序" in title or "依赖升级" in title:
+        return "前端工程化"
+    if "交接" in title:
+        return "人员管理"
+    if category == "requirement":
+        return "需求迭代"
+    if category == "bug":
+        return "缺陷修复"
+    if category == "cleanup":
+        return "技术债治理"
+    if category == "alert":
+        return "告警处理"
+    return "日常运营"
+
+
+def infer_workload_actual(task: dict) -> float | None:
+    """Estimate actual workload based on progress and estimate."""
+    if task.get("status") == "completed":
+        return task.get("workload_estimate")
+    progress = task.get("progress", 0)
+    estimate = task.get("workload_estimate")
+    if not estimate:
+        return None
+    if progress > 0:
+        return round(estimate * progress / 100 * 1.1, 1)  # slightly over estimate
+    return None
+
+
+# Define some dependency relationships between tasks
+BLOCKED_BY_MAP = {
+    # "夜间批处理 CPU 冲高" is blocked by "历史事项搜索性能优化"
+    "夜间批处理 CPU 冲高": "历史事项搜索性能优化",
+    # "风险规则配置支持业务侧自定义" is blocked by "跨项目汇总看板需要支持多维透视"
+    "风险规则配置支持业务侧自定义": "跨项目汇总看板需要支持多维透视",
+}
+
+
+def infer_blocked_by(task: dict) -> str | None:
+    title = task.get("title", "")
+    return BLOCKED_BY_MAP.get(title)
 
 
 def infer_target_version(task: dict) -> str | None:
@@ -1131,7 +1202,15 @@ def build_contributors(task: dict) -> list[dict]:
 
 
 def insert_tasks(conn: sqlite3.Connection, person_ids: dict[str, str], source_ids: dict[str, str]) -> None:
+    # Build a title->id map for blocked_by resolution
+    task_ids_by_title: dict[str, str] = {}
+    task_data = []
     for task in TASKS:
+        tid = new_id()
+        task_ids_by_title[task["title"]] = tid
+        task_data.append((task, tid))
+
+    for task, task_id in task_data:
         contributors = [
             {
                 "person_id": person_ids[item["person_id"]],
@@ -1140,18 +1219,25 @@ def insert_tasks(conn: sqlite3.Connection, person_ids: dict[str, str], source_id
             }
             for item in build_contributors(task)
         ]
+
+        # Resolve blocked_by title to id
+        blocked_by_title = infer_blocked_by(task)
+        blocked_by_id = task_ids_by_title.get(blocked_by_title) if blocked_by_title else None
+
         conn.execute(
             """
             INSERT INTO tasks (
                 id, title, description, source_id, source_original_id, category,
                 workload_estimate, delivery_date, actual_delivery_date, progress, status,
-                priority, difficulty, difficulty_note, target_version, next_step, needs_pm_help,
-                help_target, help_request, assignee_id, investment_ratio, contributors,
+                priority, difficulty, difficulty_note, target_version, project, workload_actual,
+                blocked_by, next_step, needs_pm_help,
+                help_target, help_request, risk_status, risk_ack_note,
+                assignee_id, investment_ratio, contributors,
                 tags, ext_data, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                new_id(),
+                task_id,
                 task["title"],
                 task["description"],
                 source_ids[task["source"]],
@@ -1166,10 +1252,15 @@ def insert_tasks(conn: sqlite3.Connection, person_ids: dict[str, str], source_id
                 task["difficulty"],
                 task["difficulty_note"],
                 task.get("target_version") or infer_target_version(task),
+                task.get("project") or infer_project(task),
+                task.get("workload_actual") or infer_workload_actual(task),
+                blocked_by_id,
                 task["next_step"],
                 task["needs_pm_help"],
                 task.get("help_target") or infer_help_target(task),
                 task.get("help_request") or infer_help_request(task),
+                task.get("risk_status", "open"),
+                task.get("risk_ack_note"),
                 person_ids[task["assignee"]] if task["assignee"] else None,
                 task["investment_ratio"],
                 json.dumps(contributors, ensure_ascii=False, separators=(",", ":")),

@@ -319,6 +319,11 @@ export default function TaskInsight() {
     .map(([label, value]) => ({ label, value }))
     .sort((a, b) => b.value - a.value)
 
+  const projectData = Object.entries(buildCountMap(filteredTasks, task => task.project || '未分类'))
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 8)
+
   const focusItems = [
     {
       key: 'overdue',
@@ -463,6 +468,12 @@ export default function TaskInsight() {
         </Col>
         <Col xs={24} md={12} xl={6}>
           <DimensionList title="来源分布" data={sourceData} total={summary.total} />
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]}>
+        <Col xs={24}>
+          <DimensionList title="项目分布" data={projectData} total={summary.total} />
         </Col>
       </Row>
 

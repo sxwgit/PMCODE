@@ -25,6 +25,8 @@ MAPPABLE_FIELDS = [
     {"value": "assignee_name", "label": "责任人姓名"},
     {"value": "source_original_id", "label": "来源原始ID"},
     {"value": "target_version", "label": "目标版本"},
+    {"value": "project", "label": "项目"},
+    {"value": "workload_actual", "label": "实际工作量(人天)"},
     {"value": "next_step", "label": "下一步动作"},
     {"value": "needs_pm_help", "label": "需要PM介入"},
     {"value": "help_target", "label": "求助对象"},
@@ -114,7 +116,7 @@ async def execute_import(
             mapped["assignee_id"] = person["id"]
 
         # Convert numeric fields
-        for num_field in ("workload_estimate", "investment_ratio", "progress"):
+        for num_field in ("workload_estimate", "workload_actual", "investment_ratio", "progress"):
             if num_field in mapped and mapped[num_field] is not None:
                 try:
                     mapped[num_field] = float(mapped[num_field])

@@ -3,6 +3,7 @@ import {
   Button,
   Checkbox,
   DatePicker,
+  Drawer,
   Form,
   Input,
   InputNumber,
@@ -12,6 +13,7 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   message,
 } from 'antd'
@@ -27,8 +29,11 @@ import {
   SettingOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import { createTask, deleteTask, fetchPersons, fetchSources, fetchTasks, getExportUrl, updateTask } from '../../api'
+import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { createTask, deleteTask, fetchPersons, fetchSources, fetchTasks, getExportUrl, updateTask, batchUpdateTasks, fetchTaskAuditLog } from '../../api'
 import type { ContributorRole, Person, Source, Task, TaskCategory, TaskDifficulty, TaskPriority, TaskStatus } from '../../types'
+import TaskInsight from '../TaskInsight'
+import Timeline from '../Timeline'
 
 const categoryLabels: Record<TaskCategory, string> = {
   requirement: '需求',
@@ -76,14 +81,17 @@ const contributorRoleLabels: Record<ContributorRole, string> = {
 const defaultColumnOrder = [
   'title',
   'source',
+  'project',
   'category',
   'target_version',
   'assignee',
   'investment_ratio',
   'workload_estimate',
+  'workload_actual',
   'delivery_date',
   'progress',
   'status',
+  'blocked_by',
   'priority',
   'difficulty',
   'next_step',
@@ -114,6 +122,12 @@ function formatContributors(task: Task, personMap: Record<string, string>) {
 }
 
 export default function TaskList() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [urlSearchParams] = useSearchParams()
+  const pathTab = location.pathname.includes('/insight') ? 'insight' : location.pathname.includes('/timeline') ? 'timeline' : 'list'
+  const [activeTab, setActiveTab] = useState(pathTab)
+
   const [tasks, setTasks] = useState<Task[]>([])
   const [persons, setPersons] = useState<Person[]>([])
   const [sources, setSources] = useState<Source[]>([])
@@ -126,13 +140,23 @@ export default function TaskList() {
   const [columnOrder, setColumnOrder] = useState<string[]>(defaultColumnOrder)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState<string[]>(defaultColumnOrder)
 
-  const [filterStatus, setFilterStatus] = useState<string | undefined>()
-  const [filterCategory, setFilterCategory] = useState<string | undefined>()
-  const [filterAssignee, setFilterAssignee] = useState<string | undefined>()
-  const [filterPriority, setFilterPriority] = useState<string | undefined>()
-  const [filterSource, setFilterSource] = useState<string | undefined>()
-  const [filterTargetVersion, setFilterTargetVersion] = useState('')
-  const [filterSearch, setFilterSearch] = useState('')
+  // Initialize filters from URL search params
+  const [filterStatus, setFilterStatus] = useState<string | undefined>(urlSearchParams.get('status') || undefined)
+  const [filterCategory, setFilterCategory] = useState<string | undefined>(urlSearchParams.get('category') || undefined)
+  const [filterAssignee, setFilterAssignee] = useState<string | undefined>(urlSearchParams.get('assignee_id') || undefined)
+  const [filterPriority, setFilterPriority] = useState<string | undefined>(urlSearchParams.get('priority') || undefined)
+  const [filterSource, setFilterSource] = useState<string | undefined>(urlSearchParams.get('source_id') || undefined)
+  const [filterTargetVersion, setFilterTargetVersion] = useState(urlSearchParams.get('target_version') || '')
+  const [filterProject, setFilterProject] = useState<string | undefined>(urlSearchParams.get('project') || undefined)
+  const [filterSearch, setFilterSearch] = useState(urlSearchParams.get('search') || '')
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([])
+  const [batchModalOpen, setBatchModalOpen] = useState(false)
+  const [batchField, setBatchField] = useState<string>('')
+  const [batchValue, setBatchValue] = useState<any>(undefined)
+  const [batchForm] = Form.useForm()
+  const [auditDrawerOpen, setAuditDrawerOpen] = useState(false)
+  const [auditLogs, setAuditLogs] = useState<any[]>([])
+  const [auditTaskTitle, setAuditTaskTitle] = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -144,6 +168,7 @@ export default function TaskList() {
       if (filterPriority) params.priority = filterPriority
       if (filterSource) params.source_id = filterSource
       if (filterTargetVersion.trim()) params.target_version = filterTargetVersion.trim()
+      if (filterProject) params.project = filterProject
       if (filterSearch.trim()) params.search = filterSearch.trim()
 
       const [taskList, personList, sourceList] = await Promise.all([
@@ -190,6 +215,7 @@ export default function TaskList() {
     form.setFieldsValue({
       ...task,
       delivery_date: task.delivery_date ? dayjs(task.delivery_date) : undefined,
+      blocked_by: task.blocked_by ? task.blocked_by.split(',').map(s => s.trim()).filter(Boolean) : [],
       contributors,
     })
     setModalOpen(true)
@@ -221,6 +247,8 @@ export default function TaskList() {
       delivery_date: values.delivery_date ? values.delivery_date.format('YYYY-MM-DD') : null,
       tags: values.tags || [],
       target_version: values.target_version?.trim() || null,
+      project: values.project?.trim() || null,
+      blocked_by: Array.isArray(values.blocked_by) ? values.blocked_by.join(',') : (values.blocked_by || null),
       help_target: values.help_target?.trim() || null,
       help_request: values.help_request?.trim() || null,
       next_step: values.next_step?.trim() || null,
@@ -254,6 +282,43 @@ export default function TaskList() {
     }
   }
 
+  const handleBatchUpdate = async () => {
+    if (!batchField || batchValue === undefined || batchValue === null || batchValue === '') {
+      message.error('请选择要修改的字段和值')
+      return
+    }
+    try {
+      const result = await batchUpdateTasks(selectedRowKeys, { [batchField]: batchValue })
+      message.success(`成功更新 ${result.updated_count} 条事项`)
+      setBatchModalOpen(false)
+      setSelectedRowKeys([])
+      setBatchField('')
+      setBatchValue(undefined)
+      batchForm.resetFields()
+      load()
+    } catch (error: any) {
+      message.error(error.message)
+    }
+  }
+
+  const openBatchModal = (field: string) => {
+    setBatchField(field)
+    setBatchValue(undefined)
+    batchForm.resetFields()
+    setBatchModalOpen(true)
+  }
+
+  const openAuditLog = async (task: Task) => {
+    setAuditTaskTitle(task.title)
+    try {
+      const logs = await fetchTaskAuditLog(task.id)
+      setAuditLogs(logs)
+    } catch {
+      setAuditLogs([])
+    }
+    setAuditDrawerOpen(true)
+  }
+
   const personMap = useMemo(
     () => Object.fromEntries(persons.map(person => [person.id, person.name])),
     [persons],
@@ -268,6 +333,14 @@ export default function TaskList() {
     () => Array.from(new Set(tasks.map(task => task.target_version).filter(Boolean))).map(value => ({
       value: value as string,
       label: value as string,
+    })),
+    [tasks],
+  )
+
+  const projectOptions = useMemo(
+    () => Array.from(new Set(tasks.map(task => task.project).filter(Boolean) as string[])).map(value => ({
+      value,
+      label: value,
     })),
     [tasks],
   )
@@ -301,6 +374,13 @@ export default function TaskList() {
       width: 120,
       render: (value: string | null) => value || '-',
     },
+    project: {
+      title: '项目',
+      dataIndex: 'project',
+      key: 'project',
+      width: 130,
+      render: (value: string | null) => value || <span style={{ color: '#bbb' }}>未分类</span>,
+    },
     assignee: {
       title: '责任人',
       dataIndex: 'assignee_id',
@@ -322,6 +402,18 @@ export default function TaskList() {
       key: 'workload_estimate',
       width: 90,
       render: (value: number | null) => (value != null ? `${value}人天` : '-'),
+    },
+    workload_actual: {
+      title: '实际投入',
+      dataIndex: 'workload_actual',
+      key: 'workload_actual',
+      width: 90,
+      render: (value: number | null, record: Task) => {
+        if (value == null) return '-'
+        const est = record.workload_estimate
+        const color = est && value > est ? '#ff4d4f' : '#52c41a'
+        return <span style={{ color }}>{value}人天</span>
+      },
     },
     delivery_date: {
       title: '交付日期',
@@ -345,6 +437,18 @@ export default function TaskList() {
       render: (value: TaskStatus) => {
         const status = statusLabels[value]
         return <Tag color={status.color}>{status.label}</Tag>
+      },
+    },
+    blocked_by: {
+      title: '前置依赖',
+      dataIndex: 'blocked_by',
+      key: 'blocked_by',
+      width: 140,
+      ellipsis: true,
+      render: (value: string | null) => {
+        if (!value) return '-'
+        const ids = value.split(',').map(s => s.trim()).filter(Boolean)
+        return <Tag color="volcano">{ids.length} 个前置事项</Tag>
       },
     },
     priority: {
@@ -402,6 +506,7 @@ export default function TaskList() {
       render: (_: unknown, record: Task) => (
         <Space>
           <a onClick={() => openEdit(record)}>编辑</a>
+          <a onClick={() => openAuditLog(record)}>历史</a>
           <a
             onClick={() => {
               Modal.confirm({ title: '确认删除？', onOk: () => handleDelete(record.id) })
@@ -428,6 +533,7 @@ export default function TaskList() {
     if (field === 'source_id') return task.source_id ? sourceMap[task.source_id] || '未知' : '无来源'
     if (field === 'difficulty') return difficultyLabels[task.difficulty] || task.difficulty
     if (field === 'target_version') return task.target_version || '未设置版本'
+    if (field === 'project') return task.project || '未分类'
     return '其他'
   }
 
@@ -450,6 +556,7 @@ export default function TaskList() {
     if (filterPriority) params.priority = filterPriority
     if (filterSource) params.source_id = filterSource
     if (filterTargetVersion.trim()) params.target_version = filterTargetVersion.trim()
+    if (filterProject) params.project = filterProject
     window.open(getExportUrl(params), '_blank')
   }
 
@@ -461,10 +568,18 @@ export default function TaskList() {
     setFilterPriority(undefined)
     setFilterSource(undefined)
     setFilterTargetVersion('')
+    setFilterProject(undefined)
     setTimeout(load, 0)
   }
 
-  return (
+  const handleTabChange = (key: string) => {
+    setActiveTab(key)
+    if (key === 'list') navigate('/tasks', { replace: true })
+    else if (key === 'insight') navigate('/tasks/insight', { replace: true })
+    else if (key === 'timeline') navigate('/tasks/timeline', { replace: true })
+  }
+
+  const listContent = (
     <div>
       <div style={{ marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <Input
@@ -524,6 +639,15 @@ export default function TaskList() {
           style={{ width: 150 }}
           options={targetVersionOptions}
         />
+        <Select
+          placeholder="项目"
+          allowClear
+          showSearch
+          value={filterProject}
+          onChange={value => { setFilterProject(value); setTimeout(load, 0) }}
+          style={{ width: 150 }}
+          options={projectOptions}
+        />
         <Button icon={<ReloadOutlined />} onClick={resetAndReload}>重置</Button>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <Button icon={<SettingOutlined />} onClick={() => setColumnModalOpen(true)}>列设置</Button>
@@ -543,9 +667,26 @@ export default function TaskList() {
           <Radio.Button value="priority">优先级</Radio.Button>
           <Radio.Button value="source_id">来源</Radio.Button>
           <Radio.Button value="target_version">目标版本</Radio.Button>
+          <Radio.Button value="project">项目</Radio.Button>
         </Radio.Group>
         <span style={{ fontSize: 13, color: '#999', marginLeft: 8 }}>共 {tasks.length} 条</span>
       </div>
+
+      {selectedRowKeys.length > 0 && (
+        <div style={{
+          marginBottom: 12, padding: '8px 16px', background: '#e6f7ff',
+          border: '1px solid #91d5ff', borderRadius: 6,
+          display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+        }}>
+          <span style={{ fontWeight: 600 }}>已选 {selectedRowKeys.length} 条</span>
+          <Button size="small" onClick={() => openBatchModal('status')}>批量改状态</Button>
+          <Button size="small" onClick={() => openBatchModal('priority')}>批量改优先级</Button>
+          <Button size="small" onClick={() => openBatchModal('project')}>批量改项目</Button>
+          <Button size="small" onClick={() => openBatchModal('target_version')}>批量改版本</Button>
+          <Button size="small" onClick={() => openBatchModal('assignee_id')}>批量改责任人</Button>
+          <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>取消选择</Button>
+        </div>
+      )}
 
       {groups ? (
         <div>
@@ -574,6 +715,7 @@ export default function TaskList() {
                 scroll={{ x: 1700 }}
                 pagination={false}
                 size="small"
+                rowSelection={{ selectedRowKeys, onChange: keys => setSelectedRowKeys(keys as string[]) }}
               />
             </div>
           ))}
@@ -586,6 +728,7 @@ export default function TaskList() {
           loading={loading}
           scroll={{ x: 1700 }}
           pagination={{ pageSize: 20, showSizeChanger: true, showTotal: total => `共 ${total} 条` }}
+          rowSelection={{ selectedRowKeys, onChange: keys => setSelectedRowKeys(keys as string[]) }}
         />
       )}
 
@@ -619,6 +762,9 @@ export default function TaskList() {
             <Form.Item name="target_version" label="目标版本" style={{ width: 180 }}>
               <Input placeholder="如 v2.3.0" />
             </Form.Item>
+            <Form.Item name="project" label="项目" style={{ width: 200 }}>
+              <Input placeholder="如 统一待办中心" />
+            </Form.Item>
           </Space>
 
           <Space style={{ width: '100%' }} size={16} wrap>
@@ -629,6 +775,9 @@ export default function TaskList() {
               <Select allowClear options={persons.map(person => ({ value: person.id, label: person.name }))} />
             </Form.Item>
             <Form.Item name="workload_estimate" label="工作量(人天)" style={{ width: 160 }}>
+              <InputNumber min={0} style={{ width: '100%' }} />
+            </Form.Item>
+            <Form.Item name="workload_actual" label="实际投入(人天)" style={{ width: 160 }}>
               <InputNumber min={0} style={{ width: '100%' }} />
             </Form.Item>
           </Space>
@@ -647,6 +796,18 @@ export default function TaskList() {
 
           <Form.Item name="difficulty_note" label="困难说明">
             <Input.TextArea rows={2} placeholder="量化描述困难点和所需资源" />
+          </Form.Item>
+
+          <Form.Item name="blocked_by" label="前置依赖">
+            <Select
+              mode="multiple"
+              placeholder="选择依赖的前置事项"
+              optionFilterProp="label"
+              options={tasks
+                .filter(t => t.id !== editTask?.id)
+                .map(t => ({ value: t.id, label: t.title }))
+              }
+            />
           </Form.Item>
 
           <Form.Item name="next_step" label="下一步动作">
@@ -779,6 +940,107 @@ export default function TaskList() {
           })}
         </Space>
       </Modal>
+
+      <Modal
+        title={`批量修改${batchField === 'status' ? '状态' : batchField === 'priority' ? '优先级' : batchField === 'project' ? '项目' : batchField === 'target_version' ? '目标版本' : batchField === 'assignee_id' ? '责任人' : ''}`}
+        open={batchModalOpen}
+        onOk={handleBatchUpdate}
+        onCancel={() => { setBatchModalOpen(false); setBatchField(''); batchForm.resetFields() }}
+        width={400}
+        destroyOnClose
+      >
+        <Form form={batchForm} layout="vertical">
+          <Form.Item label="新值" required>
+            {batchField === 'status' && (
+              <Select
+                placeholder="选择状态"
+                onChange={v => setBatchValue(v)}
+                options={Object.entries(statusLabels).map(([value, config]) => ({ value, label: config.label }))}
+              />
+            )}
+            {batchField === 'priority' && (
+              <Select
+                placeholder="选择优先级"
+                onChange={v => setBatchValue(v)}
+                options={Object.entries(priorityLabels).map(([value, config]) => ({ value, label: config.label }))}
+              />
+            )}
+            {batchField === 'project' && (
+              <Select
+                placeholder="选择或输入项目"
+                showSearch
+                allowClear
+                onChange={v => setBatchValue(v)}
+                options={projectOptions}
+              />
+            )}
+            {batchField === 'target_version' && (
+              <Select
+                placeholder="选择或输入版本"
+                showSearch
+                allowClear
+                onChange={v => setBatchValue(v)}
+                options={targetVersionOptions}
+              />
+            )}
+            {batchField === 'assignee_id' && (
+              <Select
+                placeholder="选择责任人"
+                showSearch
+                onChange={v => setBatchValue(v)}
+                options={persons.map(person => ({ value: person.id, label: person.name }))}
+              />
+            )}
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title={`变更历史 - ${auditTaskTitle}`}
+        open={auditDrawerOpen}
+        onClose={() => setAuditDrawerOpen(false)}
+        width={500}
+      >
+        {auditLogs.length === 0 ? (
+          <div style={{ color: '#999', textAlign: 'center', padding: 40 }}>暂无变更记录</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {auditLogs.map((log: any) => (
+              <div key={log.id} style={{ borderLeft: '3px solid #1890ff', paddingLeft: 12 }}>
+                <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>
+                  {log.created_at} | {log.action}
+                </div>
+                <div>
+                  {Object.entries(log.changes).map(([field, change]: [string, any]) => (
+                    <div key={field} style={{ fontSize: 13 }}>
+                      <span style={{ fontWeight: 500 }}>{field}</span>:{' '}
+                      <span style={{ color: '#ff4d4f', textDecoration: 'line-through' }}>
+                        {JSON.stringify(change.old)}
+                      </span>
+                      {' → '}
+                      <span style={{ color: '#52c41a' }}>
+                        {JSON.stringify(change.new)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Drawer>
     </div>
+  )
+
+  return (
+    <Tabs
+      activeKey={activeTab}
+      onChange={handleTabChange}
+      items={[
+        { key: 'list', label: '事项列表', children: listContent },
+        { key: 'insight', label: '事项透视', children: <TaskInsight /> },
+        { key: 'timeline', label: '时间透视', children: <Timeline /> },
+      ]}
+    />
   )
 }

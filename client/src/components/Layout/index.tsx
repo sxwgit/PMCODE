@@ -2,31 +2,27 @@ import { useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Layout as AntLayout, Menu } from 'antd'
 import {
-  AppstoreOutlined,
-  CalendarOutlined,
   DashboardOutlined,
   UnorderedListOutlined,
   TeamOutlined,
   DatabaseOutlined,
-  WarningOutlined,
 } from '@ant-design/icons'
 
 const { Header, Sider, Content } = AntLayout
 
 const menuItems = [
-  { key: '/', icon: <DashboardOutlined />, label: '仪表盘' },
-  { key: '/task-insight', icon: <AppstoreOutlined />, label: '事项透视' },
-  { key: '/tasks', icon: <UnorderedListOutlined />, label: '事项列表' },
+  { key: '/', icon: <DashboardOutlined />, label: '工作台' },
+  { key: '/tasks', icon: <UnorderedListOutlined />, label: '事项管理' },
   { key: '/persons', icon: <TeamOutlined />, label: '人员透视' },
-  { key: '/timeline', icon: <CalendarOutlined />, label: '时间透视' },
-  { key: '/sources', icon: <DatabaseOutlined />, label: '来源管理' },
-  { key: '/risks', icon: <WarningOutlined />, label: '风险看板' },
+  { key: '/sources', icon: <DatabaseOutlined />, label: '数据来源' },
 ]
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
+
+  const selectedKey = location.pathname.startsWith('/tasks') ? '/tasks' : location.pathname
 
   return (
     <AntLayout style={{ minHeight: '100vh' }}>
@@ -37,7 +33,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <Menu
           theme="dark"
           mode="inline"
-          selectedKeys={[location.pathname]}
+          selectedKeys={[selectedKey]}
           items={menuItems}
           onClick={({ key }) => navigate(key)}
         />

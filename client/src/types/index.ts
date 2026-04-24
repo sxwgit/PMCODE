@@ -28,6 +28,11 @@ export interface Task {
   difficulty: TaskDifficulty
   difficulty_note: string | null
   target_version: string | null
+  project: string | null
+  workload_actual: number | null
+  blocked_by: string | null
+  risk_status: string
+  risk_ack_note: string | null
   next_step: string | null
   needs_pm_help: string // 'no' | 'coordinate' | 'decision' | 'resource'
   help_target: string | null
@@ -92,4 +97,31 @@ export interface RiskItem {
   message: string
   task?: Task
   person?: Person
+}
+
+export interface ProjectSummary {
+  name: string
+  total: number
+  in_progress: number
+  completed: number
+  overdue: number
+  blocked: number
+  workload_total: number
+  workload_done: number
+}
+
+export interface ProjectAlert {
+  name: string
+  overdue: number
+  blocked: number
+  needs_pm: number
+}
+
+export interface ActionItems {
+  overdue: Task[]
+  blocked: Task[]
+  needs_pm: Task[]
+  no_next_step: Task[]
+  stale: Task[]
+  project_alerts: ProjectAlert[]
 }

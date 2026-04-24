@@ -78,10 +78,15 @@ class TaskBase(BaseModel):
     difficulty: TaskDifficulty = TaskDifficulty.unknown
     difficulty_note: Optional[str] = None
     target_version: Optional[str] = None
+    project: Optional[str] = None
+    workload_actual: Optional[float] = None
+    blocked_by: Optional[str] = None
     next_step: Optional[str] = None
     needs_pm_help: str = "no"  # no / coordinate / decision / resource
     help_target: Optional[str] = None
     help_request: Optional[str] = None
+    risk_status: str = "open"  # open / acknowledged / resolved
+    risk_ack_note: Optional[str] = None
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
     contributors: list[TaskContributor] = []
@@ -108,10 +113,15 @@ class TaskUpdate(BaseModel):
     difficulty: Optional[TaskDifficulty] = None
     difficulty_note: Optional[str] = None
     target_version: Optional[str] = None
+    project: Optional[str] = None
+    workload_actual: Optional[float] = None
+    blocked_by: Optional[str] = None
     next_step: Optional[str] = None
     needs_pm_help: Optional[str] = None
     help_target: Optional[str] = None
     help_request: Optional[str] = None
+    risk_status: Optional[str] = None
+    risk_ack_note: Optional[str] = None
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
     contributors: Optional[list[TaskContributor]] = None
@@ -216,3 +226,24 @@ class RiskItem(BaseModel):
     message: str
     task: Optional[TaskResponse] = None
     person: Optional[PersonResponse] = None
+
+
+class ProjectSummary(BaseModel):
+    name: str
+    total: int
+    in_progress: int
+    completed: int
+    overdue: int
+    blocked: int
+    workload_total: float
+    workload_done: float
+
+
+class AuditLogResponse(BaseModel):
+    id: str
+    entity_type: str
+    entity_id: str
+    action: str
+    changes: dict
+    operator: str
+    created_at: str

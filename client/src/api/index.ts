@@ -1,4 +1,4 @@
-import type { Task, Person, Source, PersonWorkload, DashboardSummary, RiskItem } from '../types/index.js'
+import type { Task, Person, Source, PersonWorkload, DashboardSummary, RiskItem, ProjectSummary, ActionItems } from '../types/index.js'
 
 const BASE = '/api/v1'
 
@@ -36,6 +36,13 @@ export async function updateTask(id: string, data: Partial<Task>) {
 
 export async function deleteTask(id: string) {
   return request<void>(`/tasks/${id}`, { method: 'DELETE' })
+}
+
+export async function batchUpdateTasks(taskIds: string[], updates: Record<string, unknown>) {
+  return request<{ updated_count: number; tasks: Task[] }>('/tasks/batch-update', {
+    method: 'POST',
+    body: JSON.stringify({ task_ids: taskIds, updates }),
+  })
 }
 
 // ===== Persons =====
@@ -86,6 +93,26 @@ export async function fetchDashboardSummary() {
 
 export async function fetchRisks() {
   return request<RiskItem[]>('/dashboard/risks')
+}
+
+export async function fetchProjectSummary() {
+  return request<ProjectSummary[]>('/dashboard/project-summary')
+}
+
+export async function fetchActionItems() {
+  return request<ActionItems>('/dashboard/action-items')
+}
+
+export async function fetchTaskAuditLog(taskId: string) {
+  return request<Array<{
+    id: string
+    entity_type: string
+    entity_id: string
+    action: string
+    changes: Record<string, { old: unknown; new: unknown }>
+    operator: string
+    created_at: string
+  }>>(`/tasks/${taskId}/audit-log`)
 }
 
 // ===== Import =====
