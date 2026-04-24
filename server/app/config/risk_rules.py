@@ -91,11 +91,24 @@ TASK_RISK_RULES = [
         }.get(t.get("needs_pm_help"), "需要介入") + f'：事项"{t["title"]}"',
     },
     {
+        "id": "missing_help_request",
+        "name": "协助诉求不明确",
+        "severity": "warning",
+        "check": lambda t: (
+            t.get("needs_pm_help")
+            and t["needs_pm_help"] != "no"
+            and not t.get("help_request")
+            and t["status"] not in ("completed", "cancelled")
+        ),
+        "message": lambda t: f'事项"{t["title"]}"已标记需要协助，但未填写求助内容',
+    },
+    {
         "id": "no_assignee",
         "name": "无责任人",
         "severity": "warning",
         "check": lambda t: (
             not t.get("assignee_id")
+            and not t.get("contributors")
             and t["status"] not in ("completed", "cancelled")
         ),
         "message": lambda t: f'事项"{t["title"]}"未分配责任人',

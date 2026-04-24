@@ -49,6 +49,18 @@ class SourceType(str, Enum):
     manual = "manual"
 
 
+class ContributorRole(str, Enum):
+    owner = "owner"
+    support = "support"
+    coordination = "coordination"
+
+
+class TaskContributor(BaseModel):
+    person_id: str
+    investment_ratio: float
+    role: ContributorRole = ContributorRole.owner
+
+
 # ===== Task =====
 
 class TaskBase(BaseModel):
@@ -65,10 +77,14 @@ class TaskBase(BaseModel):
     priority: TaskPriority = TaskPriority.medium
     difficulty: TaskDifficulty = TaskDifficulty.unknown
     difficulty_note: Optional[str] = None
+    target_version: Optional[str] = None
     next_step: Optional[str] = None
     needs_pm_help: str = "no"  # no / coordinate / decision / resource
+    help_target: Optional[str] = None
+    help_request: Optional[str] = None
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
+    contributors: list[TaskContributor] = []
     tags: list[str] = []
     ext_data: dict = {}
 
@@ -91,10 +107,14 @@ class TaskUpdate(BaseModel):
     priority: Optional[TaskPriority] = None
     difficulty: Optional[TaskDifficulty] = None
     difficulty_note: Optional[str] = None
+    target_version: Optional[str] = None
     next_step: Optional[str] = None
     needs_pm_help: Optional[str] = None
+    help_target: Optional[str] = None
+    help_request: Optional[str] = None
     assignee_id: Optional[str] = None
     investment_ratio: Optional[float] = None
+    contributors: Optional[list[TaskContributor]] = None
     tags: Optional[list[str]] = None
     ext_data: Optional[dict] = None
 
@@ -110,6 +130,7 @@ class TaskResponse(TaskBase):
 class PersonBase(BaseModel):
     name: str
     role: str = ""
+    resource_team: Optional[str] = None
     capacity_per_week: float = 5
     status: PersonStatus = PersonStatus.available
     ext_data: dict = {}
@@ -122,6 +143,7 @@ class PersonCreate(PersonBase):
 class PersonUpdate(BaseModel):
     name: Optional[str] = None
     role: Optional[str] = None
+    resource_team: Optional[str] = None
     capacity_per_week: Optional[float] = None
     status: Optional[PersonStatus] = None
     ext_data: Optional[dict] = None

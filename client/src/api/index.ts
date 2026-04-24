@@ -44,7 +44,7 @@ export async function fetchPersons() {
   return request<Person[]>('/persons')
 }
 
-export async function createPerson(data: { name: string; role?: string; capacity_per_week?: number }) {
+export async function createPerson(data: { name: string; role?: string; resource_team?: string; capacity_per_week?: number }) {
   return request<Person>('/persons', { method: 'POST', body: JSON.stringify(data) })
 }
 

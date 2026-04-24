@@ -4,6 +4,13 @@ export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type TaskDifficulty = 'easy' | 'medium' | 'hard' | 'unknown'
 export type PersonStatus = 'available' | 'busy' | 'away'
 export type SourceType = 'excel' | 'csv' | 'manual'
+export type ContributorRole = 'owner' | 'support' | 'coordination'
+
+export interface TaskContributor {
+  person_id: string
+  investment_ratio: number
+  role: ContributorRole
+}
 
 export interface Task {
   id: string
@@ -20,20 +27,27 @@ export interface Task {
   priority: TaskPriority
   difficulty: TaskDifficulty
   difficulty_note: string | null
+  target_version: string | null
   next_step: string | null
   needs_pm_help: string // 'no' | 'coordinate' | 'decision' | 'resource'
+  help_target: string | null
+  help_request: string | null
   assignee_id: string | null
   investment_ratio: number | null
+  contributors: TaskContributor[]
   tags: string[]
   ext_data: Record<string, unknown>
   created_at: string
   updated_at: string
+  person_investment_ratio?: number | null
+  person_contribution_role?: ContributorRole | null
 }
 
 export interface Person {
   id: string
   name: string
   role: string
+  resource_team: string | null
   capacity_per_week: number
   status: PersonStatus
   ext_data: Record<string, unknown>

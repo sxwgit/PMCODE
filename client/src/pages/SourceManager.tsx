@@ -116,6 +116,9 @@ export default function SourceManager() {
         investment_ratio: ['投入', '占比', 'ratio'],
         assignee_name: ['负责人', '责任人', '人员', 'assignee', 'owner'],
         source_original_id: ['编号', 'ID', '序号', 'id'],
+        target_version: ['目标版本', '版本', 'release', 'version'],
+        help_target: ['求助对象', '协助对象', 'support owner', 'help target'],
+        help_request: ['求助内容', '协助内容', '需要帮助', 'help request'],
       }
       for (const col of result.columns) {
         const lower = col.toLowerCase()

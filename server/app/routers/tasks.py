@@ -15,6 +15,8 @@ def list_tasks(
     status: str | None = None,
     priority: str | None = None,
     difficulty: str | None = None,
+    target_version: str | None = None,
+    needs_pm_help: str | None = None,
     delivery_date_from: str | None = None,
     delivery_date_to: str | None = None,
     search: str | None = None,
@@ -22,6 +24,7 @@ def list_tasks(
     return task_service.list_tasks(
         source_id=source_id, category=category, assignee_id=assignee_id,
         status=status, priority=priority, difficulty=difficulty,
+        target_version=target_version, needs_pm_help=needs_pm_help,
         delivery_date_from=delivery_date_from, delivery_date_to=delivery_date_to,
         search=search,
     )

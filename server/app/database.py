@@ -1,7 +1,6 @@
 """Database connection and initialization."""
 
 import sqlite3
-import os
 from pathlib import Path
 
 DB_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -56,6 +55,7 @@ def _m001(conn: sqlite3.Connection):
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
             role TEXT NOT NULL DEFAULT '',
+            resource_team TEXT,
             capacity_per_week REAL NOT NULL DEFAULT 5,
             status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','busy','away')),
             ext_data TEXT NOT NULL DEFAULT '{}',
@@ -86,10 +86,14 @@ def _m001(conn: sqlite3.Connection):
             priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('critical','high','medium','low')),
             difficulty TEXT NOT NULL DEFAULT 'unknown' CHECK(difficulty IN ('easy','medium','hard','unknown')),
             difficulty_note TEXT,
+            target_version TEXT,
             next_step TEXT,
             needs_pm_help TEXT NOT NULL DEFAULT 'no' CHECK(needs_pm_help IN ('no','coordinate','decision','resource')),
+            help_target TEXT,
+            help_request TEXT,
             assignee_id TEXT,
             investment_ratio REAL,
+            contributors TEXT NOT NULL DEFAULT '[]',
             tags TEXT NOT NULL DEFAULT '[]',
             ext_data TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -119,8 +123,47 @@ def _m001(conn: sqlite3.Connection):
 
 @register_migration(2, "add_next_step_and_needs_pm_help")
 def _m002(conn: sqlite3.Connection):
-    conn.executescript("""
-        ALTER TABLE tasks ADD COLUMN next_step TEXT;
-        ALTER TABLE tasks ADD COLUMN needs_pm_help TEXT NOT NULL DEFAULT 'no'
-            CHECK(needs_pm_help IN ('no','coordinate','decision','resource'));
-    """)
+    existing_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+
+    if "next_step" not in existing_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN next_step TEXT")
+
+    if "needs_pm_help" not in existing_columns:
+        conn.execute("""
+            ALTER TABLE tasks ADD COLUMN needs_pm_help TEXT NOT NULL DEFAULT 'no'
+            CHECK(needs_pm_help IN ('no','coordinate','decision','resource'))
+        """)
+
+
+@register_migration(3, "add_target_version_help_fields_and_resource_team")
+def _m003(conn: sqlite3.Connection):
+    task_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+    person_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(persons)").fetchall()
+    }
+
+    if "target_version" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN target_version TEXT")
+
+    if "help_target" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN help_target TEXT")
+
+    if "help_request" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN help_request TEXT")
+
+    if "resource_team" not in person_columns:
+        conn.execute("ALTER TABLE persons ADD COLUMN resource_team TEXT")
+
+
+@register_migration(4, "add_task_contributors")
+def _m004(conn: sqlite3.Connection):
+    task_columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+    }
+
+    if "contributors" not in task_columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN contributors TEXT NOT NULL DEFAULT '[]'")

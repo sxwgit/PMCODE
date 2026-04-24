@@ -6,14 +6,37 @@ from datetime import datetime
 from typing import Optional
 
 from app.database import get_connection
-from app.models import TaskCreate, TaskUpdate, TaskResponse
+from app.models import TaskCreate, TaskUpdate
+
+
+def _json_dumps(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
 def _row_to_task(row) -> dict:
     d = dict(row)
+    d["contributors"] = json.loads(d.get("contributors") or "[]")
     d["tags"] = json.loads(d.get("tags") or "[]")
     d["ext_data"] = json.loads(d.get("ext_data") or "{}")
     return d
+
+
+def _task_has_person(task: dict, person_id: str) -> bool:
+    if task.get("assignee_id") == person_id:
+        return True
+    return any(item.get("person_id") == person_id for item in task.get("contributors") or [])
+
+
+def _primary_investment_ratio(task: TaskCreate | TaskUpdate) -> float | None:
+    contributors = getattr(task, "contributors", None) or []
+    assignee_id = getattr(task, "assignee_id", None)
+    if assignee_id:
+        for item in contributors:
+            if item.person_id == assignee_id:
+                return item.investment_ratio
+    if contributors:
+        return contributors[0].investment_ratio
+    return getattr(task, "investment_ratio", None)
 
 
 def list_tasks(
@@ -23,6 +46,8 @@ def list_tasks(
     status: Optional[str] = None,
     priority: Optional[str] = None,
     difficulty: Optional[str] = None,
+    target_version: Optional[str] = None,
+    needs_pm_help: Optional[str] = None,
     delivery_date_from: Optional[str] = None,
     delivery_date_to: Optional[str] = None,
     search: Optional[str] = None,
@@ -37,9 +62,6 @@ def list_tasks(
     if category:
         clauses.append("category = ?")
         params.append(category)
-    if assignee_id:
-        clauses.append("assignee_id = ?")
-        params.append(assignee_id)
     if status:
         clauses.append("status = ?")
         params.append(status)
@@ -49,6 +71,12 @@ def list_tasks(
     if difficulty:
         clauses.append("difficulty = ?")
         params.append(difficulty)
+    if target_version:
+        clauses.append("target_version = ?")
+        params.append(target_version)
+    if needs_pm_help:
+        clauses.append("needs_pm_help = ?")
+        params.append(needs_pm_help)
     if delivery_date_from:
         clauses.append("delivery_date >= ?")
         params.append(delivery_date_from)
@@ -61,7 +89,10 @@ def list_tasks(
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = conn.execute(f"SELECT * FROM tasks {where} ORDER BY updated_at DESC", params).fetchall()
-    return [_row_to_task(r) for r in rows]
+    tasks = [_row_to_task(r) for r in rows]
+    if assignee_id:
+        tasks = [task for task in tasks if _task_has_person(task, assignee_id)]
+    return tasks
 
 
 def get_task(task_id: str) -> Optional[dict]:
@@ -77,18 +108,21 @@ def create_task(input_data: TaskCreate) -> dict:
     conn.execute("""
         INSERT INTO tasks (id, title, description, source_id, source_original_id, category,
             workload_estimate, delivery_date, actual_delivery_date, progress, status, priority,
-            difficulty, difficulty_note, next_step, needs_pm_help, assignee_id, investment_ratio,
-            tags, ext_data, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            difficulty, difficulty_note, target_version, next_step, needs_pm_help, help_target,
+            help_request, assignee_id, investment_ratio, contributors, tags, ext_data, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         task_id, input_data.title, input_data.description,
         input_data.source_id, input_data.source_original_id, input_data.category,
         input_data.workload_estimate, input_data.delivery_date, input_data.actual_delivery_date,
         input_data.progress, input_data.status, input_data.priority,
-        input_data.difficulty, input_data.difficulty_note, input_data.next_step,
-        input_data.needs_pm_help, input_data.assignee_id,
-        input_data.investment_ratio, json.dumps(input_data.tags),
-        json.dumps(input_data.ext_data), now, now,
+        input_data.difficulty, input_data.difficulty_note, input_data.target_version,
+        input_data.next_step, input_data.needs_pm_help, input_data.help_target,
+        input_data.help_request, input_data.assignee_id,
+        _primary_investment_ratio(input_data),
+        _json_dumps([item.model_dump() for item in input_data.contributors]),
+        _json_dumps(input_data.tags),
+        _json_dumps(input_data.ext_data), now, now,
     ))
     conn.commit()
     return get_task(task_id)
@@ -106,8 +140,9 @@ def update_task(task_id: str, input_data: TaskUpdate) -> Optional[dict]:
     simple_fields = [
         "title", "description", "source_id", "source_original_id", "category",
         "workload_estimate", "delivery_date", "actual_delivery_date", "progress",
-        "status", "priority", "difficulty", "difficulty_note", "next_step",
-        "needs_pm_help", "assignee_id", "investment_ratio",
+        "status", "priority", "difficulty", "difficulty_note", "target_version",
+        "next_step", "needs_pm_help", "help_target", "help_request",
+        "assignee_id", "investment_ratio",
     ]
     for f in simple_fields:
         val = getattr(input_data, f)
@@ -117,10 +152,15 @@ def update_task(task_id: str, input_data: TaskUpdate) -> Optional[dict]:
 
     if input_data.tags is not None:
         fields.append("tags = ?")
-        params.append(json.dumps(input_data.tags))
+        params.append(_json_dumps(input_data.tags))
+    if input_data.contributors is not None:
+        fields.append("contributors = ?")
+        params.append(_json_dumps([item.model_dump() for item in input_data.contributors]))
+        fields.append("investment_ratio = ?")
+        params.append(_primary_investment_ratio(input_data))
     if input_data.ext_data is not None:
         fields.append("ext_data = ?")
-        params.append(json.dumps(input_data.ext_data))
+        params.append(_json_dumps(input_data.ext_data))
 
     if not fields:
         return existing
