@@ -27,16 +27,54 @@ def _task_has_person(task: dict, person_id: str) -> bool:
     return any(item.get("person_id") == person_id for item in task.get("contributors") or [])
 
 
-def _primary_investment_ratio(task: TaskCreate | TaskUpdate) -> float | None:
-    contributors = getattr(task, "contributors", None) or []
-    assignee_id = getattr(task, "assignee_id", None)
+def _contributor_dicts(contributors) -> list[dict]:
+    if not contributors:
+        return []
+    result = []
+    for item in contributors:
+        if isinstance(item, dict):
+            result.append(item)
+        else:
+            result.append(item.model_dump())
+    return result
+
+
+def _derive_assignee_id(
+    assignee_id: str | None,
+    contributors: list[dict],
+    fallback_assignee_id: str | None = None,
+) -> str | None:
+    if assignee_id:
+        return assignee_id
+    if fallback_assignee_id and (
+        not contributors or any(item.get("person_id") == fallback_assignee_id for item in contributors)
+    ):
+        return fallback_assignee_id
+    owner = next((item.get("person_id") for item in contributors if item.get("role") == "owner"), None)
+    if owner:
+        return owner
+    if contributors:
+        return contributors[0].get("person_id")
+    return None
+
+
+def _validate_task_assignment(assignee_id: str | None, contributors: list[dict]) -> None:
+    if assignee_id and contributors and not any(item.get("person_id") == assignee_id for item in contributors):
+        raise ValueError("assignee_id must appear in contributors")
+
+
+def _investment_ratio_for_assignee(
+    contributors: list[dict],
+    assignee_id: str | None,
+    fallback: float | None,
+) -> float | None:
     if assignee_id:
         for item in contributors:
-            if item.person_id == assignee_id:
-                return item.investment_ratio
+            if item.get("person_id") == assignee_id:
+                return item.get("investment_ratio")
     if contributors:
-        return contributors[0].investment_ratio
-    return getattr(task, "investment_ratio", None)
+        return contributors[0].get("investment_ratio")
+    return fallback
 
 
 def list_tasks(
@@ -109,6 +147,9 @@ def create_task(input_data: TaskCreate) -> dict:
     conn = get_connection()
     task_id = str(uuid.uuid4())
     now = datetime.utcnow().isoformat()
+    contributor_dicts = _contributor_dicts(input_data.contributors)
+    assignee_id = _derive_assignee_id(input_data.assignee_id, contributor_dicts)
+    _validate_task_assignment(assignee_id, contributor_dicts)
     conn.execute("""
         INSERT INTO tasks (id, title, description, source_id, source_original_id, category,
             workload_estimate, delivery_date, actual_delivery_date, progress, status, priority,
@@ -125,10 +166,9 @@ def create_task(input_data: TaskCreate) -> dict:
         input_data.project, input_data.workload_actual, input_data.blocked_by,
         input_data.next_step, input_data.needs_pm_help, input_data.help_target,
         input_data.help_request, input_data.risk_status, input_data.risk_ack_note,
-        input_data.assignee_id,
-        input_data.help_request, input_data.assignee_id,
-        _primary_investment_ratio(input_data),
-        _json_dumps([item.model_dump() for item in input_data.contributors]),
+        assignee_id,
+        _investment_ratio_for_assignee(contributor_dicts, assignee_id, input_data.investment_ratio),
+        _json_dumps(contributor_dicts),
         _json_dumps(input_data.tags),
         _json_dumps(input_data.ext_data), now, now,
     ))
@@ -144,6 +184,7 @@ def update_task(task_id: str, input_data: TaskUpdate) -> Optional[dict]:
     conn = get_connection()
     fields = []
     params = []
+    provided_fields = input_data.model_fields_set
 
     simple_fields = [
         "title", "description", "source_id", "source_original_id", "category",
@@ -153,25 +194,54 @@ def update_task(task_id: str, input_data: TaskUpdate) -> Optional[dict]:
         "blocked_by",
         "next_step", "needs_pm_help", "help_target", "help_request",
         "risk_status", "risk_ack_note",
-        "assignee_id", "investment_ratio",
     ]
     for f in simple_fields:
-        val = getattr(input_data, f)
-        if val is not None:
+        if f in provided_fields:
+            val = getattr(input_data, f)
             fields.append(f"{f} = ?")
             params.append(val)
 
-    if input_data.tags is not None:
-        fields.append("tags = ?")
-        params.append(_json_dumps(input_data.tags))
-    if input_data.contributors is not None:
-        fields.append("contributors = ?")
-        params.append(_json_dumps([item.model_dump() for item in input_data.contributors]))
+    next_contributors = (
+        _contributor_dicts(input_data.contributors)
+        if "contributors" in provided_fields
+        else (existing.get("contributors") or [])
+    )
+    if "assignee_id" in provided_fields:
+        next_assignee_id = (
+            input_data.assignee_id
+            if input_data.assignee_id is not None
+            else _derive_assignee_id(None, next_contributors, None)
+        )
+    else:
+        next_assignee_id = _derive_assignee_id(
+            existing.get("assignee_id"),
+            next_contributors,
+            fallback_assignee_id=existing.get("assignee_id"),
+        )
+    _validate_task_assignment(next_assignee_id, next_contributors)
+
+    if "assignee_id" in provided_fields or "contributors" in provided_fields:
+        fields.append("assignee_id = ?")
+        params.append(next_assignee_id)
+
+    if "investment_ratio" in provided_fields and "contributors" not in provided_fields and "assignee_id" not in provided_fields:
         fields.append("investment_ratio = ?")
-        params.append(_primary_investment_ratio(input_data))
-    if input_data.ext_data is not None:
+        params.append(input_data.investment_ratio)
+
+    if "tags" in provided_fields:
+        fields.append("tags = ?")
+        params.append(_json_dumps(input_data.tags or []))
+    if "contributors" in provided_fields:
+        fields.append("contributors = ?")
+        params.append(_json_dumps(next_contributors))
+        fields.append("investment_ratio = ?")
+        params.append(_investment_ratio_for_assignee(next_contributors, next_assignee_id, existing.get("investment_ratio")))
+    elif "assignee_id" in provided_fields:
+        fields.append("investment_ratio = ?")
+        params.append(_investment_ratio_for_assignee(next_contributors, next_assignee_id, existing.get("investment_ratio")))
+    if "ext_data" in provided_fields:
         fields.append("ext_data = ?")
-        params.append(_json_dumps(input_data.ext_data))
+        params.append(_json_dumps(input_data.ext_data or {}))
 
     if not fields:
         return existing

@@ -41,7 +41,8 @@ def get_summary() -> dict:
 
 def get_project_summary() -> list[dict]:
     all_tasks = task_service.list_tasks()
-    today = date.today().isoformat()
+    today = date.today()
+    today_iso = today.isoformat()
 
     projects: dict[str, dict] = {}
     for t in all_tasks:
@@ -49,7 +50,12 @@ def get_project_summary() -> list[dict]:
         if key not in projects:
             projects[key] = {
                 "name": key, "total": 0, "in_progress": 0, "completed": 0,
-                "overdue": 0, "blocked": 0, "workload_total": 0.0, "workload_done": 0.0,
+                "overdue": 0, "blocked": 0, "needs_pm": 0,
+                "workload_total": 0.0, "workload_done": 0.0,
+                "status": "normal",
+                "next_due_date": None,
+                "focus_task_id": None,
+                "focus_task_title": None,
             }
         p = projects[key]
         p["total"] += 1
@@ -59,15 +65,53 @@ def get_project_summary() -> list[dict]:
             p["completed"] += 1
         if t["status"] == "blocked":
             p["blocked"] += 1
-        if (t.get("delivery_date") and t["delivery_date"] < today
+        if (t.get("delivery_date") and t["delivery_date"] < today_iso
                 and t["status"] not in ("completed", "cancelled")):
             p["overdue"] += 1
+        if t.get("needs_pm_help") and t["needs_pm_help"] != "no" and t["status"] not in ("completed", "cancelled"):
+            p["needs_pm"] += 1
         wl = t.get("workload_estimate") or 0
         p["workload_total"] += wl
         if t["status"] == "completed":
             p["workload_done"] += wl
 
-    return list(projects.values())
+        due_days = _days_until_due(t.get("delivery_date"), today)
+        if t["status"] not in ("completed", "cancelled") and due_days is not None:
+            if p["next_due_date"] is None or t["delivery_date"] < p["next_due_date"]:
+                p["next_due_date"] = t["delivery_date"]
+
+        current_focus = p["focus_task_title"]
+        if t["status"] not in ("completed", "cancelled"):
+            candidate = (
+                0 if t.get("needs_pm_help") and t.get("needs_pm_help") != "no" else 1,
+                0 if t["status"] == "blocked" else 1,
+                0 if (t.get("delivery_date") and t["delivery_date"] < today_iso) else 1,
+                _priority_rank(t.get("priority")),
+                due_days if due_days is not None else 999,
+                t.get("updated_at") or "",
+            )
+            current = p.get("_focus_rank")
+            if current is None or candidate < current:
+                p["_focus_rank"] = candidate
+                p["focus_task_id"] = t["id"]
+                p["focus_task_title"] = t["title"]
+
+    for project in projects.values():
+        if project["total"] > 0 and project["completed"] == project["total"]:
+            project["status"] = "done"
+        elif project["overdue"] > 0:
+            project["status"] = "delayed"
+        elif project["blocked"] > 0 or project["needs_pm"] > 0:
+            project["status"] = "risk"
+        else:
+            project["status"] = "normal"
+        project.pop("_focus_rank", None)
+    return sorted(projects.values(), key=lambda item: (
+        {"delayed": 0, "risk": 1, "normal": 2, "done": 3}.get(item["status"], 9),
+        -item["overdue"],
+        -item["blocked"],
+        item["name"],
+    ))
 
 
 def _days_since(date_str: str | None) -> int | None:
@@ -132,6 +176,157 @@ def get_action_items() -> dict:
         "no_next_step": no_next_step[:10],
         "stale": stale[:10],
         "project_alerts": project_alerts,
+    }
+
+
+def _priority_rank(value: str | None) -> int:
+    order = {
+        "critical": 0,
+        "high": 1,
+        "medium": 2,
+        "low": 3,
+    }
+    return order.get(value or "", 9)
+
+
+def _status_rank(value: str | None) -> int:
+    order = {
+        "blocked": 0,
+        "in_progress": 1,
+        "pending": 2,
+        "completed": 3,
+        "cancelled": 4,
+    }
+    return order.get(value or "", 9)
+
+
+def _days_until_due(date_str: str | None, today: date) -> int | None:
+    if not date_str:
+        return None
+    try:
+        due = date.fromisoformat(date_str)
+        return (due - today).days
+    except ValueError:
+        return None
+
+
+def get_workbench() -> dict:
+    all_tasks = task_service.list_tasks()
+    today = date.today()
+    today_iso = today.isoformat()
+    action_items = get_action_items()
+
+    active_tasks = [
+        task for task in all_tasks
+        if task["status"] not in ("completed", "cancelled")
+    ]
+
+    due_soon = [
+        task for task in active_tasks
+        if (days := _days_until_due(task.get("delivery_date"), today)) is not None and 0 <= days <= 7
+    ]
+    due_soon.sort(key=lambda task: (
+        _days_until_due(task.get("delivery_date"), today),
+        _priority_rank(task.get("priority")),
+        _status_rank(task.get("status")),
+        task.get("updated_at") or "",
+    ))
+
+    spotlight_tasks = sorted(
+        active_tasks,
+        key=lambda task: (
+            0 if task.get("needs_pm_help") and task.get("needs_pm_help") != "no" else 1,
+            0 if task.get("status") == "blocked" else 1,
+            0 if (task.get("delivery_date") and task["delivery_date"] < today_iso) else 1,
+            _priority_rank(task.get("priority")),
+            _days_until_due(task.get("delivery_date"), today) if _days_until_due(task.get("delivery_date"), today) is not None else 999,
+            task.get("updated_at") or "",
+        ),
+    )[:8]
+
+    return {
+        "spotlight_tasks": spotlight_tasks,
+        "due_soon": due_soon[:8],
+        "blocked": action_items["blocked"][:8],
+        "needs_pm": action_items["needs_pm"][:8],
+        "project_alerts": action_items["project_alerts"][:8],
+    }
+
+
+def get_meeting_view() -> dict:
+    today = date.today()
+    today_iso = today.isoformat()
+    all_tasks = task_service.list_tasks()
+    projects = get_project_summary()
+    action_items = get_action_items()
+    persons = person_service.list_persons()
+
+    discussion_map: dict[str, dict] = {}
+    for bucket in ("blocked", "needs_pm", "overdue", "no_next_step", "stale"):
+        for task in action_items[bucket]:
+            discussion_map[task["id"]] = task
+
+    discussion_tasks = sorted(
+        discussion_map.values(),
+        key=lambda task: (
+            0 if task.get("status") == "blocked" else 1,
+            0 if task.get("needs_pm_help") and task.get("needs_pm_help") != "no" else 1,
+            0 if (task.get("delivery_date") and task["delivery_date"] < today_iso) else 1,
+            _priority_rank(task.get("priority")),
+            _days_until_due(task.get("delivery_date"), today) if _days_until_due(task.get("delivery_date"), today) is not None else 999,
+            task.get("updated_at") or "",
+        ),
+    )[:12]
+
+    person_focus = []
+    for person in persons:
+        workload = person_service.get_person_workload(person["id"])
+        active_tasks = [
+            task for task in workload["tasks"]
+            if task["status"] not in ("completed", "cancelled")
+        ]
+        if not active_tasks:
+            continue
+
+        focus_task = sorted(
+            active_tasks,
+            key=lambda task: (
+                0 if task.get("status") == "blocked" else 1,
+                0 if task.get("needs_pm_help") and task.get("needs_pm_help") != "no" else 1,
+                _priority_rank(task.get("priority")),
+                _days_until_due(task.get("delivery_date"), today) if _days_until_due(task.get("delivery_date"), today) is not None else 999,
+                task.get("updated_at") or "",
+            ),
+        )[0]
+
+        person_focus.append({
+            "person_id": person["id"],
+            "person_name": person["name"],
+            "resource_team": person.get("resource_team"),
+            "status": person.get("status"),
+            "active_count": len(active_tasks),
+            "blocked_count": workload["blocked_count"],
+            "high_priority_count": workload["high_priority_count"],
+            "needs_pm_count": workload["needs_pm_count"],
+            "focus_task_id": focus_task["id"],
+            "focus_task_title": focus_task["title"],
+            "focus_task_status": focus_task["status"],
+            "focus_task_project": focus_task.get("project"),
+            "focus_task_next_step": focus_task.get("next_step"),
+        })
+
+    person_focus.sort(key=lambda item: (
+        -item["blocked_count"],
+        -item["high_priority_count"],
+        -item["needs_pm_count"],
+        -item["active_count"],
+        item["person_name"],
+    ))
+
+    return {
+        "project_review": [project for project in projects if project["status"] != "done"][:12],
+        "person_focus": person_focus[:12],
+        "discussion_tasks": discussion_tasks,
     }
 
 

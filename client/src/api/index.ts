@@ -1,4 +1,4 @@
-import type { Task, Person, Source, PersonWorkload, DashboardSummary, RiskItem, ProjectSummary, ActionItems } from '../types/index.js'
+import type { Task, Person, Source, PersonWorkload, DashboardSummary, RiskItem, ProjectSummary, ActionItems, WorkbenchData, MeetingViewData } from '../types/index.js'
 
 const BASE = '/api/v1'
 
@@ -101,6 +101,14 @@ export async function fetchProjectSummary() {
 
 export async function fetchActionItems() {
   return request<ActionItems>('/dashboard/action-items')
+}
+
+export async function fetchWorkbench() {
+  return request<WorkbenchData>('/dashboard/workbench')
+}
+
+export async function fetchMeetingView() {
+  return request<MeetingViewData>('/dashboard/meeting-view')
 }
 
 export async function fetchTaskAuditLog(taskId: string) {

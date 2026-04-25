@@ -42,12 +42,18 @@ def get_task(task_id: str):
 
 @router.post("", status_code=201)
 def create_task(input_data: TaskCreate):
-    return task_service.create_task(input_data)
+    try:
+        return task_service.create_task(input_data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.put("/{task_id}")
 def update_task(task_id: str, input_data: TaskUpdate):
-    task = task_service.update_task(task_id, input_data)
+    try:
+        task = task_service.update_task(task_id, input_data)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     if not task:
         raise HTTPException(404, "Task not found")
     return task
@@ -65,10 +71,17 @@ def batch_update_tasks(body: dict):
     updates = body.get("updates", {})
     if not task_ids or not updates:
         raise HTTPException(400, "task_ids and updates are required")
+    allowed_fields = {"status", "priority", "project", "target_version"}
+    invalid_fields = sorted(set(updates) - allowed_fields)
+    if invalid_fields:
+        raise HTTPException(400, f"unsupported batch update fields: {', '.join(invalid_fields)}")
 
     updated = []
     for tid in task_ids:
-        result = task_service.update_task(tid, TaskUpdate(**updates))
+        try:
+            result = task_service.update_task(tid, TaskUpdate(**updates))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         if result:
             updated.append(result)
     return {"updated_count": len(updated), "tasks": updated}

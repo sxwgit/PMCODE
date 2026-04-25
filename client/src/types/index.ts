@@ -106,8 +106,13 @@ export interface ProjectSummary {
   completed: number
   overdue: number
   blocked: number
+  needs_pm: number
   workload_total: number
   workload_done: number
+  status: 'normal' | 'risk' | 'delayed' | 'done'
+  next_due_date: string | null
+  focus_task_id: string | null
+  focus_task_title: string | null
 }
 
 export interface ProjectAlert {
@@ -124,4 +129,34 @@ export interface ActionItems {
   no_next_step: Task[]
   stale: Task[]
   project_alerts: ProjectAlert[]
+}
+
+export interface WorkbenchData {
+  spotlight_tasks: Task[]
+  due_soon: Task[]
+  blocked: Task[]
+  needs_pm: Task[]
+  project_alerts: ProjectAlert[]
+}
+
+export interface MeetingPersonFocus {
+  person_id: string
+  person_name: string
+  resource_team: string | null
+  status: string
+  active_count: number
+  blocked_count: number
+  high_priority_count: number
+  needs_pm_count: number
+  focus_task_id: string
+  focus_task_title: string
+  focus_task_status: TaskStatus
+  focus_task_project: string | null
+  focus_task_next_step: string | null
+}
+
+export interface MeetingViewData {
+  project_review: ProjectSummary[]
+  person_focus: MeetingPersonFocus[]
+  discussion_tasks: Task[]
 }

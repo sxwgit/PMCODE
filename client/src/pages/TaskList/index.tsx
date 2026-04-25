@@ -29,7 +29,7 @@ import {
   SettingOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { createTask, deleteTask, fetchPersons, fetchSources, fetchTasks, getExportUrl, updateTask, batchUpdateTasks, fetchTaskAuditLog } from '../../api'
 import type { ContributorRole, Person, Source, Task, TaskCategory, TaskDifficulty, TaskPriority, TaskStatus } from '../../types'
 import TaskInsight from '../TaskInsight'
@@ -683,7 +683,6 @@ export default function TaskList() {
           <Button size="small" onClick={() => openBatchModal('priority')}>批量改优先级</Button>
           <Button size="small" onClick={() => openBatchModal('project')}>批量改项目</Button>
           <Button size="small" onClick={() => openBatchModal('target_version')}>批量改版本</Button>
-          <Button size="small" onClick={() => openBatchModal('assignee_id')}>批量改责任人</Button>
           <Button size="small" type="link" onClick={() => setSelectedRowKeys([])}>取消选择</Button>
         </div>
       )}
@@ -942,7 +941,7 @@ export default function TaskList() {
       </Modal>
 
       <Modal
-        title={`批量修改${batchField === 'status' ? '状态' : batchField === 'priority' ? '优先级' : batchField === 'project' ? '项目' : batchField === 'target_version' ? '目标版本' : batchField === 'assignee_id' ? '责任人' : ''}`}
+        title={`批量修改${batchField === 'status' ? '状态' : batchField === 'priority' ? '优先级' : batchField === 'project' ? '项目' : batchField === 'target_version' ? '目标版本' : ''}`}
         open={batchModalOpen}
         onOk={handleBatchUpdate}
         onCancel={() => { setBatchModalOpen(false); setBatchField(''); batchForm.resetFields() }}
@@ -981,14 +980,6 @@ export default function TaskList() {
                 allowClear
                 onChange={v => setBatchValue(v)}
                 options={targetVersionOptions}
-              />
-            )}
-            {batchField === 'assignee_id' && (
-              <Select
-                placeholder="选择责任人"
-                showSearch
-                onChange={v => setBatchValue(v)}
-                options={persons.map(person => ({ value: person.id, label: person.name }))}
               />
             )}
           </Form.Item>

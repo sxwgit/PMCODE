@@ -24,3 +24,13 @@ def get_project_summary():
 @router.get("/action-items")
 def get_action_items():
     return dashboard_service.get_action_items()
+
+
+@router.get("/workbench")
+def get_workbench():
+    return dashboard_service.get_workbench()
+
+
+@router.get("/meeting-view")
+def get_meeting_view():
+    return dashboard_service.get_meeting_view()
